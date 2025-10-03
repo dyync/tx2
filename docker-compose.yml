@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  trellis-app:
+    build: .
+    container_name: trellis-container
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    ports:
+      - "1370:1370"
+    volumes:
+      - ./logs:/workspace/logs
+      - ./videos:/workspace/videos
+      - ./outputs:/workspace/outputs
+      - ./assets:/workspace/assets
+    restart: unless-stopped
+    shm_size: 8g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
