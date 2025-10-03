@@ -1,21 +1,21 @@
-# Use NVIDIA CUDA base image
-FROM nvidia/cuda:11.8-devel-ubuntu20.04
+FROM nvidia/cuda:11.8.0-runtime-ubuntu20.04
 
 # Set environment variables
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
-ENV PATH=/opt/conda/bin:$PATH
-ENV CUDA_HOME=/usr/local/cuda
+ENV PYTHONPATH=/workspace/TRELLIS:$PYTHONPATH
 
 # Set working directory
 WORKDIR /workspace
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
-    wget \
+    python3.10 \
+    python3-pip \
+    python3.10-venv \
     git \
+    wget \
     build-essential \
-    ca-certificates \
     libglib2.0-0 \
     libsm6 \
     libxext6 \
@@ -25,7 +25,6 @@ RUN apt-get update && apt-get install -y \
     libegl1 \
     libgles2 \
     libopengl0 \
-    libopenexr-dev \
     freeglut3-dev \
     libxi-dev \
     libxmu-dev \
@@ -33,40 +32,32 @@ RUN apt-get update && apt-get install -y \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Miniconda
-RUN wget https://repo.anaconda.com/miniconda/Miniconda3-py310_23.5.2-0-Linux-x86_64.sh -O miniconda.sh && \
-    bash miniconda.sh -b -p /opt/conda && \
-    rm miniconda.sh && \
-    ln -s /opt/conda/etc/profile.d/conda.sh /etc/profile.d/conda.sh
+# Create Python virtual environment
+RUN python3.10 -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Upgrade pip
+RUN pip install --upgrade pip
 
 # Clone TRELLIS repository
 RUN git clone --recurse-submodules https://github.com/microsoft/TRELLIS.git /workspace/TRELLIS
 
-# Copy setup files
-COPY requirements.txt /workspace/
-COPY startup.sh /workspace/
-
-# Create and activate conda environment
-RUN conda create -n trellis python=3.10 -y
-RUN echo "source activate trellis" > ~/.bashrc
-
-# Install Python dependencies in conda environment
-RUN /bin/bash -c "source activate trellis && \
-    pip install --upgrade pip && \
-    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118 && \
-    pip install -r /workspace/requirements.txt"
+# Copy requirements and install Python dependencies
+COPY requirements.txt .
+RUN pip install -r requirements.txt
 
 # Install TRELLIS specific dependencies
-RUN /bin/bash -c "source activate trellis && \
-    cd /workspace/TRELLIS && \
-    pip install xformers && \
-    pip install flash-attn --no-build-isolation && \
-    pip install spconv-cu118 && \
-    pip install nvdiffrast"
+RUN pip install \
+    xformers \
+    flash-attn \
+    spconv-cu118 \
+    nvdiffrast \
+    kaolin==0.15.1 -f https://nvidia-kaolin.s3.us-east-2.amazonaws.com/torch-2.0.0_cu118.html
 
 # Copy application files
-COPY app.py /workspace/
-COPY trellis_app.py /workspace/
+COPY app.py .
+COPY trellis_setup.py .
+COPY startup.sh .
 
 # Create necessary directories
 RUN mkdir -p /workspace/logs /workspace/videos /workspace/outputs /workspace/assets
